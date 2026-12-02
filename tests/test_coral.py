@@ -45,3 +45,54 @@ def test_friend_from_json_offline_with_empty_game():
 def test_b64decode_any(encode):
     data = bytes(range(250))
     assert b64decode_any(encode(data).decode()) == data
+
+
+class _FakeProvider:
+    name, supports_encryption = "fake", True
+
+    def __init__(self):
+        self.calls = []
+
+    def latest_version(self):
+        return "3.6.0"
+
+    def generate(self, token, hash_method, na_id, app_version, coral_user_id=None, encrypt_token_request=None):
+        self.calls.append((encrypt_token_request["url"], coral_user_id))
+        from nso_presence.providers import FResult
+        return FResult("f", "r", 0, base64.b64encode(b"x").decode())
+
+
+def _client(send):
+    from nso_presence.coral import NsoClient
+    c = NsoClient("st", _FakeProvider())
+    c._na_tokens = lambda: ("a", "id")
+    c._na_user = lambda a: {"id": "na1", "language": "en-US"}
+    c._send = send
+    return c
+
+
+def _ok(url, body, headers, token):
+    return {"status": 0, "result": {"webApiServerCredential": {"accessToken": "T", "expiresIn": 7200},
+                                    "user": {"id": 42}}}
+
+
+def test_relogin_uses_get_token_with_coral_user_id():
+    c = _client(_ok)
+    c.login()
+    c.login()
+    assert c.provider.calls[0] == ("https://api-lp1.znc.srv.nintendo.net/v4/Account/Login", None)
+    assert c.provider.calls[1] == ("https://api-lp1.znc.srv.nintendo.net/v4/Account/GetToken", "42")
+
+
+def test_relogin_falls_back_to_login_when_renew_fails():
+    from nso_presence.coral import CoralError
+
+    def send(url, body, headers, token):
+        if url.endswith("GetToken"):
+            raise CoralError(9403, "nope")
+        return _ok(url, body, headers, token)
+    c = _client(send)
+    c.coral_user_id = "42"
+    c.login()
+    assert [u.rsplit("/", 1)[1] for u, _ in c.provider.calls] == ["GetToken", "Login"]
+    assert c.coral_token == "T"

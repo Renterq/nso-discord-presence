@@ -35,7 +35,8 @@ CORAL_BASE = "https://api-lp1.znc.srv.nintendo.net"
 SCOPES = "openid user user.birthday user.mii user.screenName"
 
 # Nintendo yol değiştirirse config.json -> "coral_endpoints" ile geçersiz kılınır.
-DEFAULT_ENDPOINTS = {"login": "/v4/Account/Login", "friends": "/v4/Friend/List"}
+DEFAULT_ENDPOINTS = {"login": "/v4/Account/Login", "renew": "/v4/Account/GetToken",
+                     "friends": "/v4/Friend/List"}
 ANDROID_VERSION = "12"
 
 STATUS_OK = 0
@@ -210,18 +211,13 @@ class NsoClient:
             raise CoralError(status, data.get("errorMessage", data))
         return data
 
-    def login(self) -> None:
-        access, id_token = self._na_tokens()
-        user = self._na_user(access)
-        self.na_id = user["id"]
-        # timestamp/requestId/f şifreli akışta f servisi tarafından doldurulur
-        parameter = {"naIdToken": id_token, "language": user.get("language", "en-US"),
-                     "timestamp": 0, "requestId": "", "f": ""}
-        url = CORAL_BASE + self.endpoints["login"]
+    def _authenticate(self, path: str, parameter: dict, coral_user_id: Optional[str]) -> dict:
+        """Login ve GetToken için ortak akış (nxapi coral.ts ile aynı)."""
+        id_token = parameter["naIdToken"]
+        url = CORAL_BASE + path
         headers = {"X-Platform": "Android", "X-ProductVersion": self.app_version, "User-Agent": self._znca_ua}
-
         if self.use_encryption:
-            fr = self.provider.generate(id_token, 1, self.na_id, self.app_version,
+            fr = self.provider.generate(id_token, 1, self.na_id, self.app_version, coral_user_id=coral_user_id,
                                         encrypt_token_request={"url": url, "parameter": parameter})
             if fr.encrypted_token_request:
                 body = b64decode_any(fr.encrypted_token_request)
@@ -229,17 +225,44 @@ class NsoClient:
                 parameter.update(f=fr.f, timestamp=fr.timestamp, requestId=fr.request_id)
                 body = {"parameter": parameter}
         else:
-            fr = self.provider.generate(id_token, 1, self.na_id, self.app_version)
+            fr = self.provider.generate(id_token, 1, self.na_id, self.app_version, coral_user_id=coral_user_id)
             parameter.update(f=fr.f, timestamp=fr.timestamp, requestId=fr.request_id)
             body = {"parameter": parameter}
-        data = self._send(url, body, headers, None)
+        return self._send(url, body, headers, None)["result"]
 
-        result = data["result"]
+    def _store_credential(self, result: dict) -> None:
         cred = result["webApiServerCredential"]
         self.coral_token = cred["accessToken"]
         self.coral_expiry = time.time() + int(cred.get("expiresIn", 7200)) - 120
-        self.coral_user_id = str((result.get("user") or {}).get("id", "")) or None
-        log.info("Coral girişi başarılı (token %ss geçerli)", cred.get("expiresIn"))
+        self.coral_user_id = str((result.get("user") or {}).get("id", "")) or self.coral_user_id
+
+    def login(self) -> None:
+        """İlk girişte /Account/Login, sonrasında token yenilemek için /Account/GetToken kullanılır.
+
+        Bir oturum API çağrısı yaptıktan sonra f servisi ikinci bir Login isteğini reddeder
+        (invalid_encrypt_token_request_url); resmi uygulama da yenilemede GetToken kullanır.
+        """
+        access, id_token = self._na_tokens()
+        user = self._na_user(access)
+        self.na_id = user["id"]
+
+        if self.coral_user_id:
+            parameter = {"naIdToken": id_token, "timestamp": 0, "requestId": "", "f": ""}
+            try:
+                self._store_credential(self._authenticate(self.endpoints["renew"], parameter, self.coral_user_id))
+                log.info("Coral token yenilendi")
+                return
+            except (FTokenError, CoralError) as e:
+                if getattr(e, "status", None) == "network":
+                    raise
+                log.warning("Token yenilenemedi, yeniden giriş deneniyor: %s", e)
+
+        # timestamp/requestId/f şifreli akışta f servisi tarafından doldurulur
+        parameter = {"naIdToken": id_token, "language": user.get("language", "en-US"),
+                     "timestamp": 0, "requestId": "", "f": ""}
+        result = self._authenticate(self.endpoints["login"], parameter, None)
+        self._store_credential(result)
+        log.info("Coral girişi başarılı (token %ss geçerli)", result["webApiServerCredential"].get("expiresIn"))
 
     def call(self, path: str, parameter: Optional[dict] = None) -> dict:
         if not self.coral_token or time.time() > self.coral_expiry:

@@ -160,6 +160,7 @@ class Engine(threading.Thread):
                 self._set_status("İnternet bekleniyor…")
                 return
             self._next_poll = time.time() + max(interval, ERROR_BACKOFF)
+            self.client = None  # bir sonraki denemede temiz oturumla başla
             self.rpc.clear()
             self._set_status(f"Nintendo bağlantı hatası: {msg}")
             if msg != self._last_error:

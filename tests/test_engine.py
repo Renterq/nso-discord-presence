@@ -78,10 +78,11 @@ def test_pause_clears_presence():
 def test_auth_error_notifies_once_and_backs_off():
     eng, cfg, notes = make_engine()
     cfg.set("mode", "coral")
-    eng.client = FakeClient(error=FTokenError("denied"))
+    eng._make_client = lambda: FakeClient(error=FTokenError("denied"))
     eng._handle("refresh", ())
     eng._handle("refresh", ())
     assert len(notes) == 1
+    assert eng.client is None  # sonraki deneme temiz oturumla başlar
     assert eng._next_poll - time.time() > 200
 
 
