@@ -9,12 +9,13 @@ from typing import Callable, Optional
 
 from .config import Config
 from .discord_presence import DiscordPresence, RpcError
-from .providers import FTokenError, make_provider
+from .providers import FTokenError, RateLimitError, make_provider
 from .coral import CoralError, Friend, NintendoAuthError, NsoClient
 
 log = logging.getLogger(__name__)
 
-ERROR_BACKOFF = 300  # Coral hatasında tekrar denemeden önce bekleme (sn)
+ERROR_BACKOFF = 300       # Coral hatasında tekrar denemeden önce bekleme (sn)
+RATE_LIMIT_BACKOFF = 1800  # f servisi istek sınırına ulaştığında bekleme (sn)
 
 
 class Engine(threading.Thread):
@@ -140,10 +141,18 @@ class Engine(threading.Thread):
                                  self.cfg.get("f_api_auth_token"),
                                  self.cfg.get("nxapi_auth_client_id"),
                                  self.cfg.get("nxapi_auth_client_secret"))
-        return NsoClient(self.cfg.get("session_token"), provider,
-                         app_version=self.cfg.get("nso_app_version"),
-                         use_encryption=None if enc == "auto" else bool(enc),
-                         endpoints=self.cfg.get("coral_endpoints"))
+        client = NsoClient(self.cfg.get("session_token"), provider,
+                           app_version=self.cfg.get("nso_app_version"),
+                           use_encryption=None if enc == "auto" else bool(enc),
+                           endpoints=self.cfg.get("coral_endpoints"))
+        if client.import_session(self.cfg.get("coral_session")):
+            log.info("Kayıtlı Coral oturumu kullanılıyor")
+        return client
+
+    def _save_session(self) -> None:
+        data = self.client.export_session() if self.client else {}
+        if data != (self.cfg.get("coral_session") or {}):
+            self.cfg.set("coral_session", data)
 
     def _poll_coral(self) -> None:
         interval = max(30, int(self.cfg.get("poll_interval") or 60))
@@ -152,6 +161,18 @@ class Engine(threading.Thread):
             if self.client is None:
                 self.client = self._make_client()
             friends = self.client.friends()
+            self._save_session()
+        except RateLimitError as e:
+            # Sağlayıcı geçici olarak sınırladı: sık denemek sınırı uzatır, uzun bekle
+            self._next_poll = time.time() + RATE_LIMIT_BACKOFF
+            when = time.strftime("%H:%M", time.localtime(self._next_poll))
+            self._set_status(f"Giriş servisi yoğun, {when}'de tekrar denenecek")
+            log.warning("%s", e)
+            if self._last_error != "rate_limit":
+                self._last_error = "rate_limit"
+                self.notify("Giriş servisi geçici olarak sınırladı",
+                            f"{when}'de otomatik olarak tekrar denenecek.")
+            return
         except (FTokenError, NintendoAuthError, CoralError, OSError) as e:
             msg = str(e)
             # Ağ hatası (ör. açılışta internet henüz yok): bildirim yok, kısa aralıkla tekrar dene
@@ -161,6 +182,7 @@ class Engine(threading.Thread):
                 return
             self._next_poll = time.time() + max(interval, ERROR_BACKOFF)
             self.client = None  # bir sonraki denemede temiz oturumla başla
+            self.cfg.set("coral_session", {})
             self.rpc.clear()
             self._set_status(f"Nintendo bağlantı hatası: {msg}")
             if msg != self._last_error:

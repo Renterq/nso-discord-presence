@@ -230,6 +230,27 @@ class NsoClient:
             body = {"parameter": parameter}
         return self._send(url, body, headers, None)["result"]
 
+    # -- Oturumu yeniden başlatmalar arasında saklama (gereksiz girişleri önler) --
+    def _owner(self) -> str:
+        return hashlib.sha256(self.session_token.encode()).hexdigest()[:16]
+
+    def export_session(self) -> dict:
+        if not self.coral_token:
+            return {}
+        return {"owner": self._owner(), "token": self.coral_token, "expiry": self.coral_expiry,
+                "coral_user_id": self.coral_user_id, "app_version": self.app_version}
+
+    def import_session(self, data: Optional[dict]) -> bool:
+        """Kayıtlı oturum aynı hesaba ve sürüme aitse ve süresi dolmadıysa yükler."""
+        d = data or {}
+        if (d.get("owner") != self._owner() or d.get("app_version") != self.app_version
+                or not d.get("token") or float(d.get("expiry", 0)) <= time.time()):
+            return False
+        self.coral_token = d["token"]
+        self.coral_expiry = float(d["expiry"])
+        self.coral_user_id = d.get("coral_user_id")
+        return True
+
     def _store_credential(self, result: dict) -> None:
         cred = result["webApiServerCredential"]
         self.coral_token = cred["accessToken"]

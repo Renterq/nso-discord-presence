@@ -45,6 +45,10 @@ class FTokenError(Exception):
     """f-token üretimi / şifreleme başarısız."""
 
 
+class RateLimitError(FTokenError):
+    """Sağlayıcı geçici olarak istek sınırına ulaştı (HTTP 429)."""
+
+
 class NxapiAuth:
     """nxapi-auth OAuth istemci kimlik doğrulaması (client_credentials).
 
@@ -72,6 +76,8 @@ class NxapiAuth:
                                  headers={"Accept": "application/json", "User-Agent": CLIENT_NAME})
         except requests.RequestException as e:
             raise FTokenError(f"nxapi-auth: bağlantı hatası: {e}") from e
+        if r.status_code == 429:
+            raise RateLimitError("nxapi-auth: çok fazla istek (HTTP 429)")
 
     def token(self) -> str:
         if self._token and time.time() < self._expiry:
@@ -148,6 +154,8 @@ class FProvider(ABC):
         if r.status_code == 401 and not (self.auth or self.auth_token):
             raise FTokenError(f"{self.name}: istemci yetkisi gerekiyor. Ayarlar → "
                               "'nxapi-auth Client ID…' ile istemci kimliğinizi girin.")
+        if r.status_code == 429:
+            raise RateLimitError(f"{self.name}: çok fazla istek (HTTP 429)")
         if r.status_code != 200:
             raise FTokenError(f"{self.name}: HTTP {r.status_code}: {r.text[:300]}")
         return r

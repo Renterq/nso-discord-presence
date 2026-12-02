@@ -114,6 +114,7 @@ Ayarlar `%APPDATA%\NSO-Discord-Presence\config.json` dosyasında tutulur. Menüd
 | Discord'da hiçbir şey görünmüyor | Discord masaüstü uygulamasının açık olduğundan emin olun. Discord'da **Ayarlar → Etkinlik Gizliliği** altında etkinlik paylaşımının açık olması da gerekir. |
 | `invalid_scope` | nxapi-auth istemcisinde 2. adımdaki izinler işaretlenmemiş. |
 | `Invalid X-znca-Client-Version` | Uygulamanın yeni bir sürümü gerekiyor. [Releases](https://github.com/Renterq/nso-discord-presence/releases) sayfasına bakın. |
+| "Giriş servisi yoğun, … tekrar denenecek" | f-token servisi kısa sürede çok fazla istek aldı (HTTP 429). Uygulama 30 dakika bekleyip kendisi tekrar dener; bu arada uygulamayı yeniden başlatmanıza gerek yok. |
 | Hesap listede görünüyor ama oyun görünmüyor | Ana hesabın çevrimiçi durum paylaşımını kontrol edin. |
 
 Ayrıntılı kayıtlar için menüden **Ayarlar → Gelişmiş → Günlük kaydını aç** seçeneğini kullanın. Bağlantıyı terminalden sınamak için:
@@ -124,7 +125,7 @@ python -m nso_presence --check
 
 ## Gizlilik ve güvenlik
 
-- Nintendo oturum bilginiz (`session_token`) yalnızca bilgisayarınızdaki yapılandırma dosyasında saklanır.
+- Nintendo oturum bilginiz (`session_token`) ve uygulamanın geçerli Coral oturumu (`coral_session`, en fazla 2 saat geçerli) yalnızca bilgisayarınızdaki yapılandırma dosyasında saklanır.
 - Giriş sırasında Nintendo'nun verdiği kısa ömürlü kimlik belirteci, imza üretimi için nxapi-znca-api servisine gönderilir. Bu nedenle uygulamada **ana hesabınızı değil, ikinci bir hesabı** kullanmanız önerilir.
 - Uygulama hiçbir analiz veya telemetri verisi toplamaz.
 

@@ -37,6 +37,7 @@ DEFAULTS = {
     "coral_encryption": "auto",       # "auto" | true | false
     "coral_endpoints": {},            # örn. {"login": "/v4/Account/Login", "friends": "/v4/Friend/List"}
     "session_token": "",              # Nintendo session_token (YAN hesap!)
+    "coral_session": {},              # otomatik: geçerli Coral oturumu (yeniden girişi önler)
     "tracked_nsa_id": "",
     "tracked_name": "",
     "status_text": "Nintendo Switch", # Discord'da oyun adının altındaki satır

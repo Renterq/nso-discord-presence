@@ -96,3 +96,26 @@ def test_relogin_falls_back_to_login_when_renew_fails():
     c.login()
     assert [u.rsplit("/", 1)[1] for u, _ in c.provider.calls] == ["GetToken", "Login"]
     assert c.coral_token == "T"
+
+
+def test_session_export_import_roundtrip():
+    c = _client(_ok)
+    c.login()
+    saved = c.export_session()
+    c2 = _client(_ok)
+    assert c2.import_session(saved) and c2.coral_token == "T" and c2.coral_user_id == "42"
+    from nso_presence.coral import NsoClient
+    other = NsoClient("another-account", _FakeProvider())
+    assert not other.import_session(saved)  # başka hesabın oturumu yüklenmez
+    assert not c2.import_session({**saved, "expiry": 0})  # süresi dolmuş
+
+
+def test_provider_raises_rate_limit_on_429(monkeypatch):
+    from nso_presence.providers import NxapiZncaProvider, RateLimitError
+
+    class R:
+        status_code, text = 429, "slow down"
+    p = NxapiZncaProvider()
+    monkeypatch.setattr(p.session, "post", lambda *a, **k: R())
+    with pytest.raises(RateLimitError):
+        p.generate("t", 1, "n", "3.6.0")
