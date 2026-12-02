@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.spec
+*.egg-info/
+.venv/
+venv/
+# Kişisel veriler asla depoya girmez
+config.json
+*.log
+.env

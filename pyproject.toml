@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nso-discord-presence"
+dynamic = ["version"]
+description = "Nintendo Switch Online oyun durumunu Discord Rich Presence olarak paylaşan sistem tepsisi uygulaması"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Renterq" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: Microsoft :: Windows",
+    "Environment :: Win32 (MS Windows)",
+    "License :: OSI Approved :: MIT License",
+]
+dependencies = [
+    "requests>=2.31",
+    "pypresence>=4.3",
+    "pystray>=0.19",
+    "Pillow>=10.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Renterq/nso-discord-presence"
+Issues = "https://github.com/Renterq/nso-discord-presence/issues"
+
+[project.gui-scripts]
+nso-discord-presence = "nso_presence.app:main"
+
+[tool.setuptools]
+packages = ["nso_presence"]
+
+[tool.setuptools.dynamic]
+version = { attr = "nso_presence.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
