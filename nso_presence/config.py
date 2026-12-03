@@ -7,6 +7,7 @@ import logging
 import os
 import shutil
 import threading
+import time
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -59,23 +60,65 @@ class Config:
         self.data = copy.deepcopy(DEFAULTS)
         self.load()
 
+    @property
+    def backup_path(self) -> Path:
+        return self.path.with_name(self.path.stem + ".bak.json")
+
+    @staticmethod
+    def _read(path: Path) -> dict | None:
+        """Geçerli bir ayar dosyasıysa içeriğini, değilse None döndürür."""
+        try:
+            data = json.loads(path.read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    @staticmethod
+    def _write_atomic(path: Path, text: str) -> None:
+        """Ani kapanmaya dayanıklı yazım: geçici dosya -> diske zorla yaz -> tek adımda değiştir."""
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+
     def load(self) -> None:
         with self._lock:
             self.data = copy.deepcopy(DEFAULTS)
-            if self.path.exists():
-                try:
-                    self.data.update(json.loads(self.path.read_text("utf-8")))
-                except (OSError, ValueError) as e:
-                    log.error("config.json okunamadı (%s), varsayılanlar kullanılıyor", e)
-            else:
+            if not self.path.exists() and not self.backup_path.exists():
                 self.save()
+                return
+            data = self._read(self.path)
+            if data is None:
+                data = self._read(self.backup_path)
+                if self.path.exists():  # bozuk dosyayı silme, incelenebilsin diye kenara al
+                    corrupt = self.path.with_name(f"config.corrupt-{time.strftime('%Y%m%d-%H%M%S')}.json")
+                    try:
+                        os.replace(self.path, corrupt)
+                    except OSError:
+                        pass
+                if data is None:
+                    log.error("Ayar dosyası ve yedeği okunamadı, varsayılanlar kullanılıyor")
+                    return
+                log.warning("Ayar dosyası bozuk bulundu, yedekten geri yüklendi")
+                self.data.update(data)
+                self.save()
+                return
+            self.data.update(data)
+            if self._read(self.backup_path) is None:  # eski sürümden gelenler için ilk yedek
+                try:
+                    self._write_atomic(self.backup_path, json.dumps(data, indent=2, ensure_ascii=False))
+                except OSError as e:
+                    log.warning("Ayar yedeği yazılamadı: %s", e)
 
     def save(self) -> None:
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), "utf-8")
-            os.replace(tmp, self.path)
+            text = json.dumps(self.data, indent=2, ensure_ascii=False)
+            # Önce ana dosya, sonra yedek: herhangi bir anda en az biri sağlamdır
+            self._write_atomic(self.path, text)
+            self._write_atomic(self.backup_path, text)
 
     def get(self, key):
         with self._lock:

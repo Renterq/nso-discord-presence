@@ -11,3 +11,8 @@ venv/
 config.json
 *.log
 .env
+
+# Uygulama ayar yedekleri
+config.bak.json
+config.corrupt-*.json
+*.tmp

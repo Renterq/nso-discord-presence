@@ -41,6 +41,8 @@ ANDROID_VERSION = "12"
 
 STATUS_OK = 0
 STATUS_TOKEN_EXPIRED = 9404
+# Token geçersiz/süresi dolmuş/yetkisiz: yeniden giriş yapılarak düzelir
+STATUS_RELOGIN = {9403, STATUS_TOKEN_EXPIRED, 9406}
 
 
 class NintendoAuthError(Exception):
@@ -298,7 +300,7 @@ class NsoClient:
         try:
             return self._send(url, body, headers(), self.coral_token)
         except CoralError as e:
-            if e.status != STATUS_TOKEN_EXPIRED:
+            if e.status not in STATUS_RELOGIN:
                 raise
             log.info("Coral token süresi dolmuş, yeniden giriş yapılıyor")
             self.login()

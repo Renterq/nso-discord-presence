@@ -119,3 +119,21 @@ def test_provider_raises_rate_limit_on_429(monkeypatch):
     monkeypatch.setattr(p.session, "post", lambda *a, **k: R())
     with pytest.raises(RateLimitError):
         p.generate("t", 1, "n", "3.6.0")
+
+
+@pytest.mark.parametrize("status", [9403, 9404, 9406])
+def test_invalid_saved_token_triggers_relogin(status):
+    from nso_presence.coral import CoralError
+    calls = []
+
+    def send(url, body, headers, token):
+        calls.append(url.rsplit("/", 1)[1])
+        if url.endswith("List") and len([c for c in calls if c == "List"]) == 1:
+            raise CoralError(status, "bad token")
+        if url.endswith("List"):
+            return {"status": 0, "result": {"friends": []}}
+        return _ok(url, body, headers, token)
+    c = _client(send)
+    c.coral_token, c.coral_expiry, c.coral_user_id = "OLD", 9e18, "42"  # kayıttan yüklenmiş
+    assert c.friends() == []
+    assert calls == ["List", "GetToken", "List"]

@@ -128,6 +128,7 @@ python -m nso_presence --check
 - Nintendo oturum bilginiz (`session_token`) ve uygulamanın geçerli Coral oturumu (`coral_session`, en fazla 2 saat geçerli) yalnızca bilgisayarınızdaki yapılandırma dosyasında saklanır.
 - Nintendo hesabınızın kısa ömürlü kimlik belirteci (`id_token`), Coral oturum anahtarı ve Coral API'ye gönderilen/alınan tüm veriler (arkadaş listesi dahil) üçüncü taraf bir servis olan [nxapi-znca-api](https://github.com/samuelthomas2774/nxapi-znca-api) üzerinden geçer: Nintendo Switch App bu verileri şifrelediği için imza üretimi ve şifreleme/şifre çözme bu servis tarafından yapılır. Bu nedenle uygulamada **ana hesabınızı değil, ikinci bir hesabı** kullanmanız önerilir.
 - nxapi-znca-api, Nintendo hesabı başına saatte en fazla 10 giriş isteğine izin verir. Uygulama normal kullanımda bu sınırın çok altında kalır.
+- Ayarlar ani kapanmaya (elektrik kesintisi) karşı korunur: her kayıt diske zorla yazılır ve `config.bak.json` adında bir yedek tutulur. Ana dosya bozulursa uygulama yedekten otomatik olarak geri yükler.
 - Uygulama hiçbir analiz veya telemetri verisi toplamaz.
 
 ## Geliştirme
